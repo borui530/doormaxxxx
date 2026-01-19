@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>門業工程訂購與重量計算系統</title>
+    <style>
+        :root { --primary: #1a73e8; --bg: #f0f2f5; --accent: #f59e0b; --danger: #d93025; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); padding: 10px; margin: 0; color: #333; }
+        .container { max-width: 550px; margin: auto; }
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-bottom: 12px; }
+        h2 { text-align: center; color: var(--primary); margin: 0 0 10px 0; font-size: 1.2em; border-bottom: 2px solid #eee; padding-bottom: 8px; }
+        h3 { font-size: 1.1em; color: #555; margin-bottom: 10px; }
+        
+        .input-group { margin-bottom: 10px; }
+        label { display: block; margin-bottom: 4px; font-weight: bold; font-size: 0.85em; color: #64748b; }
+        input, select { width: 100%; padding: 10px; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; outline: none; }
+        input:focus { border-color: var(--primary); }
+        input[readonly] { background-color: #f8fafc; color: #444; font-weight: bold; }
+        
+        .client-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .full-width { grid-column: span 2; }
+
+        .height-note { background: #fffbeb; border: 2px solid #fef3c7; padding: 12px; border-radius: 10px; margin-top: 10px; }
+        .height-result-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #fde68a; }
+        .height-result-row span { color: #64748b; font-size: 0.9em; }
+        .height-result-row b { color: #1e293b; font-size: 1.1em; }
+        
+        .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        .spec-box { padding: 12px; border-radius: 10px; border: 2px solid #eee; background: #fff; text-align: center; cursor: pointer; }
+        .spec-box.active { border-color: var(--primary); background: #e8f0fe; border-width: 2.5px; }
+        
+        .status-badge { font-size: 0.75em; padding: 2px 8px; border-radius: 10px; font-weight: bold; margin-top: 5px; display: inline-block; }
+        .ok { color: #188038; background: #e6f4ea; border: 1px solid #188038; }
+        .fail { color: var(--danger); background: #fce8e6; border: 1px solid var(--danger); }
+
+        .plan-container { display: flex; overflow-x: auto; gap: 10px; padding: 10px 0; -webkit-overflow-scrolling: touch; }
+        .plan-card { min-width: 120px; background: #fff; border: 2px solid #e2e8f0; padding: 12px 8px; border-radius: 10px; flex-shrink: 0; cursor: pointer; text-align: center; }
+        .plan-card.active { border-color: var(--accent) !important; background: #fffbeb !important; }
+        .plan-card b { font-size: 1.1em; color: var(--primary); }
+
+        .weight-card { background: var(--primary); color: white; padding: 15px; border-radius: 12px; text-align: center; margin-top: 15px; }
+        .total-num { font-size: 34px; font-weight: bold; margin: 5px 0; }
+        .detail-card { background: #fff; border: 1px solid #ddd; padding: 12px; border-radius: 10px; font-size: 0.92em; line-height: 1.8; color: #444; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .btn-pdf { width: 100%; padding: 15px; background: #34a853; color: white; border: none; border-radius: 12px; font-size: 1.1em; font-weight: bold; margin-top: 10px; cursor: pointer; }
+
+        .print-only { display: none; }
+
+        @media print {
+            .no-print, .btn-pdf, .plan-container { display: none !important; }
+            .print-only { display: block; margin-top: 10px; font-weight: bold; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+            .card { box-shadow: none; border: 1px solid #ccc; page-break-inside: avoid; }
+            input, select { border: none !important; background: none !important; appearance: none; font-weight: bold; }
+            .weight-card { background: #f0f0f0 !important; color: black !important; border: 2px solid black; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h2>工程施工訂購單</h2>
+        <div class="client-info">
+            <div class="input-group"><label>客戶名稱</label><input type="text"></div>
+            <div class="input-group"><label>連絡電話</label><input type="tel"></div>
+            <div class="input-group full-width"><label>安裝地址</label><input type="text"></div>
+            <div class="input-group"><label>施工日期</label><input type="date" id="workDate"></div>
+            <div class="input-group">
+                <label>施工項目</label>
+                <select><option>安裝軌道</option><option selected>一次施工</option></select>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>1. 高度規格配置</h2>
+        <div class="input-group no-print">
+            <label>門面高度 (開口高度) (mm)</label>
+            <input type="number" id="doorFaceH" value="2300" oninput="runAll()">
+        </div>
+        <div class="comparison">
+            <div id="box452" class="spec-box active" onclick="selectSeries('452')">
+                <b>452型系列</b><br><div id="s452" class="status-badge">-</div>
+            </div>
+            <div id="box398" class="spec-box" onclick="selectSeries('398')">
+                <b>398型系列</b><br><div id="s398" class="status-badge">-</div>
+            </div>
+        </div>
+        <div class="height-note">
+            <div class="height-result-row"><span>1. 開口高度</span><b id="resFaceH">0</b></div>
+            <div class="height-result-row"><span>2. 門板總高度</span><b id="resTotalH" style="color:#b45309; font-size:1.2em;">0</b></div>
+            <div class="height-result-row"><span>3. 門片數量</span><b id="resQty">0</b></div>
+            <div class="height-result-row"><span>4. 底座厚度</span><b id="resBottom">0</b></div>
+            <div class="height-result-row"><span>5. 覆蓋量</span><b id="resCover">0</b></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>2. 寬度中柱分割</h2>
+        <div class="input-group">
+            <label>門片總寬 (mm)</label>
+            <input type="number" id="W" value="5000" oninput="runAll()">
+        </div>
+        <div class="grid-2">
+            <div class="input-group"><label>框扣除量 (mm)</label><input type="number" value="80" readonly></div>
+            <div class="input-group"><label>中柱寬 (mm)</label><input type="number" id="M" value="50" oninput="runAll()"></div>
+        </div>
+        <label class="no-print">選擇分割方案：</label>
+        <div id="plans" class="plan-container"></div>
+        <div id="printPlanResult" class="print-only"></div>
+    </div>
+
+    <div class="card">
+        <h2>3. 重量與配件細節</h2>
+        <div class="grid-2">
+            <div class="input-group">
+                <label>橫料型號</label>
+                <select id="frameType" onchange="runWeightOnly()">
+                    <option value="2.39" selected>80型 (2.39kg/m)</option>
+                    <option value="2.16">100型 (2.16kg/m)</option>
+                    <option value="2.30">115型 (2.30kg/m)</option>
+                </select>
+            </div>
+            <div class="input-group"><label>鍍鋅門片數</label><input type="number" id="zincQty" oninput="runWeightOnly()"></div>
+        </div>
+        <div class="grid-2">
+            <div class="input-group"><label>玻璃門片</label><input type="number" id="glassQtyDisplay" readonly></div>
+            <div class="input-group"><label>中柱總計</label><input type="number" id="totalMidQty" readonly></div>
+        </div>
+    </div>
+
+    <div class="weight-card">
+        <div>彈簧總需承重</div>
+        <div class="total-num"><span id="totalWeight">0.0</span> kg</div>
+    </div>
+
+    <div class="card" style="margin-top: 12px;">
+        <h3>工程明細備註</h3>
+        <div id="weightDetail" class="detail-card"></div>
+    </div>
+
+    <button class="btn-pdf no-print" onclick="window.print()">📂 產生 PDF 訂購單</button>
+</div>
+
+<script>
+let currentSeries = '452';
+let heightData = { '452': {}, '398': {} };
+let selectedPlanN = 0; 
+
+function selectSeries(s) {
+    currentSeries = s;
+    document.getElementById('box452').className = (s === '452') ? 'spec-box active' : 'spec-box';
+    document.getElementById('box398').className = (s === '398') ? 'spec-box active' : 'spec-box';
+    runAll(true); // 切換系列時強制同步數量
+}
+
+function selectPlan(n) {
+    selectedPlanN = parseInt(n);
+    renderPlans();
+    runWeightOnly();
+}
+
+function renderPlans() {
+    const W = parseFloat(document.getElementById('W').value) || 0;
+    const netW = W - 80;
+    const m = parseFloat(document.getElementById('M').value) || 0;
+    let plansHtml = "";
+    let validPlans = [];
+
+    for (let n = 0; n <= 15; n++) {
+        let s = (netW - (n * m)) / (n + 1);
+        if (s >= 900 && s <= 1500) {
+            validPlans.push({n, s});
+        }
+    }
+
+    if (validPlans.length > 0 && !validPlans.some(p => p.n === selectedPlanN)) {
+        selectedPlanN = validPlans[0].n;
+    }
+
+    validPlans.forEach(plan => {
+        const activeClass = (plan.n === selectedPlanN) ? 'active' : '';
+        plansHtml += `
+            <div class="plan-card ${activeClass}" onclick="selectPlan(${plan.n})">
+                <b>${plan.n+1} 格</b><br>
+                <div>${plan.n} 支中柱</div>
+                <div style="font-size:14px;color:#64748b;">間距 ${Math.round(plan.s)} mm</div>
+            </div>`;
+    });
+
+    document.getElementById('plans').innerHTML = plansHtml || "<span style='color:red;'>無符合方案</span>";
+    
+    if (validPlans.length > 0) {
+        const curPlan = validPlans.find(p => p.n === selectedPlanN) || validPlans[0];
+        document.getElementById('printPlanResult').innerText = `已選分割：${curPlan.n+1} 格 / ${curPlan.n} 支中柱 / 間距 ${Math.round(curPlan.s)} mm`;
+    }
+}
+
+function runAll(syncQty = false) {
+    const faceH = parseFloat(document.getElementById('doorFaceH').value) || 0;
+    const G = 92, T = 70, tMin = 35, tMax = 100, bMax = 250;
+    
+    [452, 398].forEach(spec => {
+        let n = Math.ceil((faceH + tMin - 50 + G - T) / (spec + G));
+        let totalH = (n * spec) + ((n - 1) * G) + T + 50;
+        let cover = totalH - faceH;
+        let bottom = 50;
+        if (cover < tMin) { let d = tMin - cover; bottom += d; totalH += d; cover += d; }
+        if (cover > tMax) {
+            let n2 = n - 1;
+            if (n2 > 0) {
+                let h2 = (n2 * spec) + ((n2 - 1) * G) + T + 50;
+                let c2 = h2 - faceH;
+                if (50 + (tMin - c2) <= bMax) { n = n2; bottom = 50 + (tMin - c2); totalH = (n * spec) + ((n - 1) * G) + T + bottom; cover = totalH - faceH; }
+            }
+        }
+        
+        heightData[spec] = { n, bottom: Math.round(bottom), totalH: Math.round(totalH), cover: Math.round(cover) };
+        const sEl = document.getElementById('s' + spec);
+        let errors = [];
+        if (bottom > bMax) errors.push("底座過高");
+        if (cover > tMax) errors.push("覆蓋過多");
+        if (cover < tMin) errors.push("覆蓋不足");
+
+        if (errors.length === 0) {
+            sEl.innerText = "符合標準"; sEl.className = "status-badge ok";
+        } else {
+            sEl.innerText = errors.join("+"); sEl.className = "status-badge fail";
+        }
+    });
+
+    const cur = heightData[currentSeries];
+    document.getElementById('resFaceH').innerText = faceH + " mm";
+    document.getElementById('resTotalH').innerText = cur.totalH + " mm";
+    document.getElementById('resQty').innerText = cur.n + " 片";
+    document.getElementById('resBottom').innerText = cur.bottom + " mm";
+    document.getElementById('resCover').innerText = "+" + cur.cover + " mm";
+
+    // 強制同步鍍鋅門片數
+    if (syncQty || document.getElementById('zincQty').value === "") {
+        document.getElementById('zincQty').value = cur.n;
+    }
+
+    renderPlans();
+    runWeightOnly();
+}
+
+function runWeightOnly() {
+    const W = parseFloat(document.getElementById('W').value) || 0;
+    const cur = heightData[currentSeries];
+    
+    const totalMidQty = selectedPlanN * 2 * cur.n;
+    document.getElementById('totalMidQty').value = totalMidQty;
+    
+    const zincQty = parseInt(document.getElementById('zincQty').value) || 0;
+    const glassQty = Math.max(0, cur.n - zincQty);
+    document.getElementById('glassQtyDisplay').value = glassQty;
+
+    const W_m = W / 1000;
+    const frameUnit = parseFloat(document.getElementById('frameType').value);
+    const config = { '398': { zinc: 1.99, glass: 4.97, mid: 0.38 }, '452': { zinc: 2.24, glass: 5.63, mid: 0.43 } };
+    const c = config[currentSeries];
+
+    const A = W_m * frameUnit * (cur.n * 2 - 1);
+    const B = W_m * 1.88;
+    const C = W_m * c.zinc * zincQty;
+    const D = W_m * c.glass * glassQty;
+    const E = c.mid * totalMidQty;
+    const total = A + B + C + D + E + 30;
+
+    document.getElementById('totalWeight').innerText = total.toFixed(1);
+    
+    document.getElementById('weightDetail').innerHTML = `
+        <strong>型號：</strong>${currentSeries}型系列<br>
+        <strong>規格：</strong>開口高度 ${parseFloat(document.getElementById('doorFaceH').value)}mm / 門片總高 ${cur.totalH}mm<br>
+        &emsp;&emsp;&emsp;門板寬度 ${W}mm / 門片總數 ${cur.n}片<br>
+        <strong>結構：</strong>橫料 ${cur.n * 2 - 1}支 / 底料 1支 / 中柱 ${totalMidQty}支<br>
+        <strong>板材型式：</strong>鍍鋅板 ${zincQty}片 / 玻璃板 ${glassQty}片<br>
+        <hr style="border:0; border-top:1px dashed #ddd; margin:8px 0;">
+        <strong>重量細項：</strong><br>
+        橫料重: ${A.toFixed(1)}kg | 底部重: ${B.toFixed(1)}kg<br>
+        中柱重: ${E.toFixed(1)}kg | 鍍鋅板重: ${C.toFixed(1)}kg<br>
+        玻璃板重: ${D.toFixed(1)}kg | 基本五金: 30.0kg
+    `;
+}
+
+window.onload = () => {
+    document.getElementById('workDate').valueAsDate = new Date();
+    runAll(true); // 頁面載入時執行同步
+};
+</script>
+</body>
+</html>
